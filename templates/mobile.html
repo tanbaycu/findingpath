@@ -1,0 +1,1852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Path Finding Visualizer - Mobile</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: #f5f5f5;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            /* Removed touch-action: none from body to allow proper touch handling */
+            touch-action: pan-y;
+        }
+        
+        .mobile-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        
+        .header {
+            background: #000;
+            color: #fff;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+            z-index: 100;
+            flex-shrink: 0;
+        }
+        
+        .header-title {
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+        
+        .menu-btn {
+            width: 44px;
+            height: 44px;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        
+        .menu-btn svg {
+            width: 24px;
+            height: 24px;
+            stroke: #fff;
+            stroke-width: 2.5;
+        }
+        
+        /* Improved grid viewport with scrolling support */
+        .grid-viewport {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            overflow: auto;
+            background: #fff;
+        }
+        
+        .grid-container {
+            display: inline-grid;
+            gap: 0;
+            border: 3px solid #000;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            background: #000;
+            /* Kept touch-action: none on grid container for proper drag handling */
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        /* Significantly increased cell size for better visibility */
+        .cell {
+            width: 100%;
+            min-width: 30px;
+            min-height: 30px;
+            aspect-ratio: 1;
+            border: 0.5px solid #e0e0e0;
+            cursor: pointer;
+            transition: all 100ms ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 800;
+            background: #fff;
+            position: relative;
+            overflow: hidden;
+            /* Removed touch-action: none from cells to allow proper touch event bubbling */
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        
+        /* Added active state for better touch feedback */
+        .cell:active {
+            opacity: 0.8;
+        }
+        
+        .cell-start, .cell-goal {
+            font-size: 18px;
+            background: #fff;
+            box-shadow: inset 0 0 0 2px #000;
+            font-weight: 900;
+            /* Added cursor grab for draggable elements */
+            cursor: grab;
+        }
+        
+        .cell-start:active, .cell-goal:active {
+            cursor: grabbing;
+        }
+        
+        /* Larger icons for better visibility */
+        .cell-start svg, .cell-goal svg {
+            width: 18px;
+            height: 18px;
+            stroke: #000;
+            stroke-width: 2.5;
+            fill: none;
+        }
+        
+        .cell.animating {
+            animation: cellPulse 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        
+        @keyframes cellPulse {
+            0% { 
+                transform: scale(0.85);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scale(1.12);
+            }
+            100% { 
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+        
+        .cell.path-animating {
+            animation: pathReveal 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        
+        @keyframes pathReveal {
+            0% { 
+                transform: scale(0.7);
+                opacity: 0;
+            }
+            60% {
+                transform: scale(1.15);
+            }
+            100% { 
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+        
+        .cell-visited {
+            background: #e8e8e8 !important;
+            border-color: #ccc;
+            /* Added pointer-events to ensure visited cells don't block interactions */
+            pointer-events: auto;
+        }
+        
+        .cell-path {
+            background: #000 !important;
+            color: #fff !important;
+            border-color: #000;
+            box-shadow: inset 0 0 0 1px #fff;
+            /* Added pointer-events to ensure path cells don't block interactions */
+            pointer-events: auto;
+        }
+        
+        /* Improved FAB positioning to avoid overlap with drawer */
+        .fab-container {
+            position: fixed;
+            bottom: 100px;
+            right: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 90;
+        }
+        
+        .fab {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: #000;
+            color: #fff;
+            border: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        
+        .fab:active {
+            transform: scale(0.9);
+        }
+        
+        .fab svg {
+            width: 24px;
+            height: 24px;
+            stroke: #fff;
+            stroke-width: 2.5;
+        }
+        
+        .fab-primary {
+            width: 64px;
+            height: 64px;
+            background: #000;
+        }
+        
+        .fab-primary svg {
+            width: 28px;
+            height: 28px;
+        }
+        
+        .fab-secondary {
+            width: 48px;
+            height: 48px;
+            background: #fff;
+            border: 3px solid #000;
+        }
+        
+        .fab-secondary svg {
+            stroke: #000;
+        }
+        
+        /* Better drawer positioning and sizing */
+        .bottom-drawer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #fff;
+            border-top: 4px solid #000;
+            box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+            transform: translateY(calc(100% - 64px));
+            transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 95;
+            max-height: 75vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .bottom-drawer.open {
+            transform: translateY(0);
+        }
+        
+        /* Larger drawer handle for better touch target */
+        .drawer-handle {
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            background: #fff;
+            border-bottom: 2px solid #e8e8e8;
+        }
+        
+        .drawer-handle-bar {
+            width: 56px;
+            height: 5px;
+            background: #000;
+            border-radius: 2.5px;
+        }
+        
+        .drawer-content {
+            padding: 20px 16px;
+            overflow-y: auto;
+            flex: 1;
+        }
+        
+        .control-section {
+            margin-bottom: 24px;
+        }
+        
+        /* Improved section label styling */
+        .section-label {
+            font-size: 13px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: #000;
+            margin-bottom: 14px;
+            padding-left: 14px;
+            position: relative;
+        }
+        
+        .section-label::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 5px;
+            height: 5px;
+            background: #000;
+        }
+        
+        /* Fixed dropdown to open downward and improved z-index */
+        .dropdown-button {
+            width: 100%;
+            background: #fff;
+            border: 3px solid #000;
+            padding: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 15px;
+            font-weight: 700;
+            color: #000;
+            box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.15);
+            font-family: 'Space Grotesk', sans-serif;
+            transition: all 150ms ease;
+            position: relative;
+            z-index: 1;
+        }
+        
+        .dropdown-button:active {
+            transform: translate(1px, 1px);
+            box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.15);
+        }
+        
+        /* Dropdown now opens downward with proper z-index */
+        .dropdown-menu {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #fff;
+            border: 3px solid #000;
+            border-top: none;
+            z-index: 100;
+            overflow: hidden;
+            max-height: 0;
+            transition: max-height 250ms cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.15);
+        }
+        
+        .dropdown.open .dropdown-menu {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        /* Improved dropdown option styling with larger touch targets */
+        .dropdown-option {
+            padding: 18px;
+            cursor: pointer;
+            color: #000;
+            font-size: 14px;
+            font-weight: 600;
+            border-bottom: 2px solid #e8e8e8;
+            transition: all 120ms ease;
+            min-height: 56px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .dropdown-option:last-child {
+            border-bottom: none;
+        }
+        
+        .dropdown-option:active {
+            background: #f5f5f5;
+        }
+        
+        .dropdown-option.selected {
+            background: #000;
+            color: #fff;
+            font-weight: 800;
+        }
+        
+        /* Improved info text styling */
+        .info-text {
+            margin-top: 14px;
+            padding: 14px;
+            background: #f5f5f5;
+            border-left: 4px solid #000;
+            font-size: 12px;
+            line-height: 1.6;
+            color: #333;
+            font-weight: 500;
+        }
+        
+        /* Improved toggle row with larger touch targets */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 18px;
+            border: 3px solid #000;
+            background: #fff;
+            box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.1);
+            min-height: 64px;
+        }
+        
+        .toggle-label {
+            font-size: 15px;
+            font-weight: 700;
+            color: #000;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        
+        /* Larger toggle switch for better touch interaction */
+        .toggle-switch {
+            position: relative;
+            width: 64px;
+            height: 32px;
+            background: #e8e8e8;
+            cursor: pointer;
+            transition: all 200ms ease;
+            border: 2px solid #000;
+            flex-shrink: 0;
+        }
+        
+        .toggle-switch.active {
+            background: #000;
+        }
+        
+        .toggle-knob {
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 24px;
+            height: 24px;
+            background: #fff;
+            transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+            border: 2px solid #000;
+        }
+        
+        .toggle-switch.active .toggle-knob {
+            transform: translateX(32px);
+        }
+        
+        /* Improved slider styling with larger touch targets */
+        .slider-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+        
+        .slider-label {
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #000;
+        }
+        
+        .slider-value {
+            font-size: 13px;
+            font-weight: 800;
+            color: #fff;
+            padding: 6px 12px;
+            background: #000;
+            border: 2px solid #000;
+        }
+        
+        /* Larger slider track for better touch interaction */
+        .slider-track {
+            position: relative;
+            width: 100%;
+            height: 48px;
+            background: #e8e8e8;
+            border: 3px solid #000;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            padding: 0 8px;
+        }
+        
+        .slider-fill {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            background: #000;
+            transition: width 200ms ease;
+            pointer-events: none;
+        }
+        
+        /* Larger slider thumb for better touch interaction */
+        .slider-thumb {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 36px;
+            height: 36px;
+            background: #fff;
+            border: 3px solid #000;
+            cursor: grab;
+            transition: transform 150ms ease;
+            box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.25);
+            z-index: 2;
+            touch-action: none;
+        }
+        
+        .slider-thumb:active {
+            cursor: grabbing;
+            transform: translate(-50%, -50%) scale(1.15);
+        }
+        
+        .slider-track input[type="range"] {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+            z-index: 3;
+        }
+        
+        .legend-section {
+            background: #fff;
+            border-top: 3px solid #000;
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 300ms cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .legend-section.open {
+            max-height: 400px;
+        }
+        
+        /* Improved legend styling */
+        .legend-toggle {
+            padding: 16px;
+            background: #f5f5f5;
+            border-bottom: 2px solid #e8e8e8;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            min-height: 56px;
+        }
+        
+        .legend-toggle-text {
+            font-size: 13px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+        
+        .legend-grid {
+            padding: 16px;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+        
+        /* Improved legend item styling with larger touch targets */
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 12px;
+            background: #fff;
+            border: 2px solid #000;
+            min-height: 52px;
+        }
+        
+        .legend-box {
+            width: 32px;
+            height: 32px;
+            border: 2px solid #000;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #fff;
+        }
+        
+        .legend-text {
+            font-size: 12px;
+            color: #000;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        
+        .dropdown {
+            position: relative;
+            z-index: 10;
+        }
+        
+        /* Better responsive breakpoints with larger cells */
+        @media (max-width: 360px) {
+            .cell {
+                font-size: 9px;
+                min-width: 28px;
+                min-height: 28px;
+            }
+            
+            .cell-start svg, .cell-goal svg {
+                width: 16px;
+                height: 16px;
+            }
+            
+            .grid-viewport {
+                padding: 12px;
+            }
+        }
+        
+        @media (min-width: 768px) {
+            .header-title {
+                font-size: 18px;
+            }
+            
+            .grid-viewport {
+                padding: 24px;
+            }
+            
+            .cell {
+                font-size: 13px;
+                min-width: 35px;
+                min-height: 35px;
+            }
+            
+            .cell-start svg, .cell-goal svg {
+                width: 20px;
+                height: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="mobile-container">
+        <div class="header">
+            <div class="header-title">Path Finder</div>
+            <button class="menu-btn" data-role="menu-toggle">
+                <svg fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <line x1="4" x2="20" y1="12" y2="12"/>
+                    <line x1="4" x2="20" y1="6" y2="6"/>
+                    <line x1="4" x2="20" y1="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+        
+        <div class="grid-viewport">
+            <div class="grid-container" data-role="grid"></div>
+        </div>
+        
+        <div class="fab-container">
+            <button class="fab fab-secondary" data-role="btn-refresh" title="Reset Path">
+                <svg fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                    <path d="M3 3v5h5"/>
+                </svg>
+            </button>
+            <button class="fab fab-secondary" data-role="btn-clear" title="Clear Board">
+                <svg fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <path d="M3 6h18"/>
+                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+                </svg>
+            </button>
+            <button class="fab fab-primary" data-role="btn-visualize">
+                <svg fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <polygon points="5 3 19 12 5 21 5 3"/>
+                </svg>
+            </button>
+        </div>
+        
+        <div class="bottom-drawer" data-role="drawer">
+            <div class="drawer-handle" data-role="drawer-handle">
+                <div class="drawer-handle-bar"></div>
+            </div>
+            
+            <div class="drawer-content">
+                <div class="control-section">
+                    <div class="section-label">Algorithm</div>
+                    <div class="dropdown" data-role="algorithm-dropdown">
+                        <button class="dropdown-button" data-role="dropdown-trigger">
+                            <span data-role="selected-algorithm">Breadth-First Search</span>
+                            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                                <path d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+                        <div class="dropdown-menu">
+                            <div class="dropdown-option selected" data-algorithm="bfs">Breadth-First Search</div>
+                            <div class="dropdown-option" data-algorithm="dfs">Depth-First Search</div>
+                            <div class="dropdown-option" data-algorithm="dijkstra">Dijkstra's Algorithm</div>
+                            <div class="dropdown-option" data-algorithm="greedy">Greedy Best-first</div>
+                            <div class="dropdown-option" data-algorithm="astar">A* Search</div>
+                            <div class="dropdown-option" data-algorithm="bidirectional">Bidirectional BFS</div>
+                            <div class="dropdown-option" data-algorithm="swarm">Swarm Algorithm</div>
+                            <div class="dropdown-option" data-algorithm="convergentSwarm">Convergent Swarm</div>
+                        </div>
+                    </div>
+                    <div class="info-text" data-role="algorithm-description">Breadth-First Search is unweighted and guarantees the shortest path!</div>
+                </div>
+                
+                <div class="control-section">
+                    <div class="slider-control">
+                        <div class="slider-header">
+                            <span class="slider-label">Animation Speed</span>
+                            <span class="slider-value" data-role="speed-value">Medium</span>
+                        </div>
+                        <div class="slider-track" data-role="speed-slider">
+                            <div class="slider-fill" data-role="speed-fill"></div>
+                            <div class="slider-thumb" data-role="speed-thumb"></div>
+                            <input type="range" min="1" max="3" value="2" step="1" data-role="speed-input">
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="control-section">
+                    <div class="slider-control">
+                        <div class="slider-header">
+                            <span class="slider-label">Grid Size</span>
+                            <span class="slider-value" data-role="grid-size-value">10</span>
+                        </div>
+                        <div class="slider-track" data-role="grid-size-slider">
+                            <div class="slider-fill" data-role="grid-size-fill"></div>
+                            <div class="slider-thumb" data-role="grid-size-thumb"></div>
+                             <!-- Adjusted grid size range from 8 to 15 for mobile -->
+                            <input type="range" min="8" max="15" value="10" step="1" data-role="grid-size-input">
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="control-section">
+                    <div class="toggle-row">
+                        <span class="toggle-label">Show Distance</span>
+                        <div class="toggle-switch" data-role="distance-toggle">
+                            <div class="toggle-knob"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="legend-section" data-role="legend">
+                    <div class="legend-toggle" data-role="legend-toggle">
+                        <span class="legend-toggle-text">Legend</span>
+                        <svg width="16" height="16" fill="none" stroke="#000" stroke-width="3" viewBox="0 0 24 24">
+                            <path d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </div>
+                    <div class="legend-grid">
+                        <div class="legend-item">
+                            <div class="legend-box">
+                                <svg width="14" height="14" fill="none" stroke="#000" stroke-width="2.5" viewBox="0 0 24 24">
+                                    <polygon points="5 3 19 12 5 21 5 3"/>
+                                </svg>
+                            </div>
+                            <span class="legend-text">Start Point</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-box">
+                                <svg width="14" height="14" fill="none" stroke="#000" stroke-width="2.5" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <circle cx="12" cy="12" r="6"/>
+                                </svg>
+                            </div>
+                            <span class="legend-text">Goal Point</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-box" style="background: #000;"></div>
+                            <span class="legend-text">Wall</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-box" style="background: #e8e8e8;"></div>
+                            <span class="legend-text">Visited Node</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-box" style="background: #000; box-shadow: inset 0 0 0 1px #fff;"></div>
+                            <span class="legend-text">Shortest Path</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Reduced default grid size from 10 for larger cells
+        const CONFIG = {
+            GRID_SIZE: 10,
+            ANIMATION_DELAY: 18,
+            PATH_DELAY: 32
+        };
+        
+        const ALGORITHMS = {
+            bfs: {
+                name: 'Breadth-First Search',
+                description: 'Breadth-First Search is unweighted and guarantees the shortest path!',
+                weighted: false
+            },
+            dfs: {
+                name: 'Depth-First Search',
+                description: 'Depth-First Search explores as far as possible along each branch. Does not guarantee shortest path!',
+                weighted: false
+            },
+            dijkstra: {
+                name: "Dijkstra's Algorithm",
+                description: "Dijkstra's Algorithm is weighted and guarantees the shortest path!",
+                weighted: true
+            },
+            greedy: {
+                name: 'Greedy Best-first Search',
+                description: 'Greedy Best-first Search is weighted but does not guarantee the shortest path!',
+                weighted: true
+            },
+            astar: {
+                name: 'A* Search',
+                description: 'A* Search is weighted and guarantees the shortest path!',
+                weighted: true
+            },
+            bidirectional: {
+                name: 'Bidirectional BFS',
+                description: 'Bidirectional BFS searches from both start and goal simultaneously. Guarantees shortest path!',
+                weighted: false
+            },
+            swarm: {
+                name: 'Swarm Algorithm',
+                description: 'Swarm Algorithm uses weighted heuristics with reduced emphasis. Does not guarantee shortest path but explores efficiently!',
+                weighted: true
+            },
+            convergentSwarm: {
+                name: 'Convergent Swarm',
+                description: 'Convergent Swarm combines bidirectional search with weighted heuristics for faster convergence. Guarantees shortest path!',
+                weighted: true
+            }
+        };
+        
+        class Node {
+            constructor(row, col) {
+                this.row = row;
+                this.col = col;
+                this.isStart = false;
+                this.isGoal = false;
+                this.isWall = false;
+                this.isVisited = false;
+                this.isPath = false;
+                this.distance = Infinity;
+                this.heuristic = 0;
+                this.previous = null;
+            }
+            
+            reset() {
+                this.isVisited = false;
+                this.isPath = false;
+                this.distance = Infinity;
+                this.heuristic = 0;
+                this.previous = null;
+            }
+        }
+        
+        class PathfindingVisualizer {
+            constructor() {
+                this.grid = [];
+                this.startNode = null;
+                this.goalNode = null;
+                this.isDragging = false;
+                this.dragType = null;
+                this.isAnimating = false;
+                this.currentAlgorithm = 'bfs';
+                this.showDistance = false;
+                this.touchStartNode = null;
+                this.isDrawingWalls = false;
+                this.wallDrawMode = null;
+                
+                this.createGrid();
+                this.renderGrid();
+                this.bindEvents();
+                this.setDefaultPoints();
+                this.initSliders();
+                this.calculateCellSize();
+            }
+            
+            calculateCellSize() {
+                const viewport = document.querySelector('.grid-viewport');
+                const viewportWidth = viewport.clientWidth - 32;
+                const viewportHeight = viewport.clientHeight - 32;
+                const size = Math.min(viewportWidth, viewportHeight);
+                // Increased minimum cell size to 30px for much better visibility
+                const cellSize = Math.max(30, Math.floor(size / CONFIG.GRID_SIZE));
+                
+                document.documentElement.style.setProperty('--cell-size', `${cellSize}px`);
+            }
+            
+            initSliders() {
+                const speedInput = document.querySelector('[data-role="speed-input"]');
+                const speedValue = document.querySelector('[data-role="speed-value"]');
+                const speedFill = document.querySelector('[data-role="speed-fill"]');
+                const speedThumb = document.querySelector('[data-role="speed-thumb"]');
+                
+                const updateSpeedSlider = () => {
+                    const value = parseInt(speedInput.value);
+                    const percent = ((value - 1) / 2) * 100;
+                    speedFill.style.width = percent + '%';
+                    speedThumb.style.left = percent + '%';
+                    
+                    const speeds = ['Fast', 'Medium', 'Slow'];
+                    const delays = [8, 18, 40];
+                    speedValue.textContent = speeds[value - 1];
+                    CONFIG.ANIMATION_DELAY = delays[value - 1];
+                    CONFIG.PATH_DELAY = delays[value - 1] * 1.8;
+                };
+                
+                speedInput.addEventListener('input', updateSpeedSlider);
+                updateSpeedSlider();
+                
+                const gridSizeInput = document.querySelector('[data-role="grid-size-input"]');
+                const gridSizeValue = document.querySelector('[data-role="grid-size-value"]');
+                const gridSizeFill = document.querySelector('[data-role="grid-size-fill"]');
+                const gridSizeThumb = document.querySelector('[data-role="grid-size-thumb"]');
+                
+                const updateGridSizeSlider = () => {
+                    const value = parseInt(gridSizeInput.value);
+                    const percent = ((value - 8) / 7) * 100;
+                    gridSizeFill.style.width = percent + '%';
+                    gridSizeThumb.style.left = percent + '%';
+                    gridSizeValue.textContent = value;
+                };
+                
+                gridSizeInput.addEventListener('input', updateGridSizeSlider);
+                gridSizeInput.addEventListener('change', () => {
+                    const newSize = parseInt(gridSizeInput.value);
+                    if (newSize !== CONFIG.GRID_SIZE) {
+                        CONFIG.GRID_SIZE = newSize;
+                        this.grid = [];
+                        this.createGrid();
+                        this.renderGrid();
+                        this.setDefaultPoints();
+                        this.calculateCellSize();
+                    }
+                });
+                updateGridSizeSlider();
+            }
+            
+            createGrid() {
+                for (let row = 0; row < CONFIG.GRID_SIZE; row++) {
+                    const currentRow = [];
+                    for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+                        currentRow.push(new Node(row, col));
+                    }
+                    this.grid.push(currentRow);
+                }
+            }
+            
+            setDefaultPoints() {
+                const startRow = Math.floor(CONFIG.GRID_SIZE / 3);
+                const startCol = Math.floor(CONFIG.GRID_SIZE / 3);
+                this.startNode = this.grid[startRow][startCol];
+                this.startNode.isStart = true;
+                
+                const goalRow = Math.floor(CONFIG.GRID_SIZE * 2 / 3);
+                const goalCol = Math.floor(CONFIG.GRID_SIZE * 2 / 3);
+                this.goalNode = this.grid[goalRow][goalCol];
+                this.goalNode.isGoal = true;
+                
+                this.updateCell(this.startNode);
+                this.updateCell(this.goalNode);
+            }
+            
+            renderGrid() {
+                const gridElement = document.querySelector('[data-role="grid"]');
+                gridElement.innerHTML = '';
+                gridElement.style.gridTemplateColumns = `repeat(${CONFIG.GRID_SIZE}, 1fr)`;
+                
+                for (let row = 0; row < CONFIG.GRID_SIZE; row++) {
+                    for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+                        const node = this.grid[row][col];
+                        const cell = document.createElement('div');
+                        
+                        cell.className = 'cell';
+                        cell.dataset.row = row;
+                        cell.dataset.col = col;
+                        
+                        this.updateCell(node);
+                        gridElement.appendChild(cell);
+                    }
+                }
+            }
+            
+            getCellElement(node) {
+                return document.querySelector(`[data-row="${node.row}"][data-col="${node.col}"]`);
+            }
+            
+            updateCell(node) {
+                const cell = this.getCellElement(node);
+                if (!cell) return;
+                
+                cell.className = 'cell';
+                cell.textContent = '';
+                cell.innerHTML = '';
+                
+                if (node.isStart) {
+                    cell.classList.add('cell-start');
+                    cell.innerHTML = `<svg fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                        <polygon points="5 3 19 12 5 21 5 3"/>
+                    </svg>`;
+                    cell.style.background = '#fff';
+                } else if (node.isGoal) {
+                    cell.classList.add('cell-goal');
+                    cell.innerHTML = `<svg fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10"/>
+                        <circle cx="12" cy="12" r="6"/>
+                    </svg>`;
+                    cell.style.background = '#fff';
+                } else if (node.isWall) {
+                    cell.style.background = '#000';
+                } else if (node.isPath) {
+                    cell.classList.add('cell-path');
+                    cell.style.background = '#000';
+                    cell.style.color = '#fff';
+                } else if (node.isVisited) {
+                    cell.classList.add('cell-visited');
+                    cell.style.background = '#e8e8e8';
+                    cell.style.color = '#666';
+                } else {
+                    cell.style.background = '#fff';
+                    cell.style.color = '#666';
+                }
+                
+                if (this.showDistance && node.distance !== Infinity && !node.isStart && !node.isGoal && !node.isWall) {
+                    cell.textContent = node.distance;
+                }
+            }
+            
+            handleTouchStart(e) {
+                if (this.isAnimating) return;
+                
+                // Check if it's a real touch event or a simulated one from mouse events
+                const touch = e.touches ? e.touches[0] : { clientX: e.clientX, clientY: e.clientY };
+                const element = document.elementFromPoint(touch.clientX, touch.clientY);
+                const cell = element?.closest('.cell');
+                
+                if (!cell) return;
+                
+                const row = parseInt(cell.dataset.row);
+                const col = parseInt(cell.dataset.col);
+                const node = this.grid[row][col];
+                
+                this.touchStartNode = node;
+                
+                if (node.isStart) {
+                    this.isDragging = true;
+                    this.dragType = 'start';
+                    e.preventDefault();
+                } else if (node.isGoal) {
+                    this.isDragging = true;
+                    this.dragType = 'goal';
+                    e.preventDefault();
+                } else if (!node.isWall) {
+                    // Start drawing walls
+                    this.isDragging = true;
+                    this.dragType = 'wall';
+                    this.isDrawingWalls = true;
+                    this.wallDrawMode = 'add';
+                    node.isWall = true;
+                    this.updateCell(node);
+                    e.preventDefault();
+                } else {
+                    // Start erasing walls
+                    this.isDragging = true;
+                    this.dragType = 'wall';
+                    this.isDrawingWalls = true;
+                    this.wallDrawMode = 'remove';
+                    node.isWall = false;
+                    this.updateCell(node);
+                    e.preventDefault();
+                }
+            }
+            
+            handleTouchMove(e) {
+                if (!this.isDragging || this.isAnimating) return;
+                
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // Check if it's a real touch event or a simulated one from mouse events
+                const touch = e.touches ? e.touches[0] : { clientX: e.clientX, clientY: e.clientY };
+                const element = document.elementFromPoint(touch.clientX, touch.clientY);
+                const cell = element?.closest('.cell');
+                
+                if (!cell) return;
+                
+                const row = parseInt(cell.dataset.row);
+                const col = parseInt(cell.dataset.col);
+                
+                if (isNaN(row) || isNaN(col)) return;
+                
+                const node = this.grid[row][col];
+                
+                if (!node) return;
+                
+                if (this.dragType === 'start') {
+                    if (node.isGoal || node.isWall || node === this.touchStartNode) return;
+                    
+                    this.startNode.isStart = false;
+                    this.updateCell(this.startNode);
+                    
+                    node.isStart = true;
+                    this.startNode = node;
+                    this.updateCell(node);
+                    this.touchStartNode = node;
+                    
+                } else if (this.dragType === 'goal') {
+                    if (node.isStart || node.isWall || node === this.touchStartNode) return;
+                    
+                    this.goalNode.isGoal = false;
+                    this.updateCell(this.goalNode);
+                    
+                    node.isGoal = true;
+                    this.goalNode = node;
+                    this.updateCell(node);
+                    this.touchStartNode = node;
+                    
+                } else if (this.dragType === 'wall' && this.isDrawingWalls) {
+                    if (node.isStart || node.isGoal) return;
+                    
+                    if (this.wallDrawMode === 'add') {
+                        if (!node.isWall) {
+                            node.isWall = true;
+                            this.updateCell(node);
+                        }
+                    } else if (this.wallDrawMode === 'remove') {
+                        if (node.isWall) {
+                            node.isWall = false;
+                            this.updateCell(node);
+                        }
+                    }
+                }
+            }
+            
+            handleTouchEnd() {
+                this.isDragging = false;
+                this.dragType = null;
+                this.touchStartNode = null;
+                this.isDrawingWalls = false;
+                this.wallDrawMode = null;
+            }
+            
+            getNeighbors(node) {
+                const neighbors = [];
+                const { row, col } = node;
+                
+                if (row > 0) neighbors.push(this.grid[row - 1][col]);
+                if (row < CONFIG.GRID_SIZE - 1) neighbors.push(this.grid[row + 1][col]);
+                if (col > 0) neighbors.push(this.grid[row][col - 1]);
+                if (col < CONFIG.GRID_SIZE - 1) neighbors.push(this.grid[row][col + 1]);
+                
+                return neighbors.filter(n => !n.isWall);
+            }
+            
+            manhattanDistance(node1, node2) {
+                return Math.abs(node1.row - node2.row) + Math.abs(node1.col - node2.col);
+            }
+            
+            async bfs() {
+                const queue = [this.startNode];
+                const visitedOrder = [];
+                this.startNode.distance = 0;
+                this.startNode.isVisited = true;
+                
+                while (queue.length > 0) {
+                    const current = queue.shift();
+                    visitedOrder.push(current);
+                    
+                    if (current === this.goalNode) break;
+                    
+                    const neighbors = this.getNeighbors(current);
+                    for (const neighbor of neighbors) {
+                        if (!neighbor.isVisited) {
+                            neighbor.isVisited = true;
+                            neighbor.distance = current.distance + 1;
+                            neighbor.previous = current;
+                            queue.push(neighbor);
+                        }
+                    }
+                }
+                
+                return visitedOrder;
+            }
+            
+            async dijkstra() {
+                const unvisited = [];
+                for (const row of this.grid) {
+                    for (const node of row) {
+                        unvisited.push(node);
+                    }
+                }
+                
+                this.startNode.distance = 0;
+                const visitedOrder = [];
+                
+                while (unvisited.length > 0) {
+                    unvisited.sort((a, b) => a.distance - b.distance);
+                    const current = unvisited.shift();
+                    
+                    if (current.isWall) continue;
+                    if (current.distance === Infinity) break;
+                    
+                    current.isVisited = true;
+                    visitedOrder.push(current);
+                    
+                    if (current === this.goalNode) break;
+                    
+                    const neighbors = this.getNeighbors(current);
+                    for (const neighbor of neighbors) {
+                        if (!neighbor.isVisited) {
+                            const newDistance = current.distance + 1;
+                            if (newDistance < neighbor.distance) {
+                                neighbor.distance = newDistance;
+                                neighbor.previous = current;
+                            }
+                        }
+                    }
+                }
+                
+                return visitedOrder;
+            }
+            
+            async greedy() {
+                const openSet = [this.startNode];
+                const visitedOrder = [];
+                this.startNode.distance = 0;
+                this.startNode.heuristic = this.manhattanDistance(this.startNode, this.goalNode);
+                
+                while (openSet.length > 0) {
+                    openSet.sort((a, b) => a.heuristic - b.heuristic);
+                    const current = openSet.shift();
+                    
+                    if (current.isVisited) continue;
+                    
+                    current.isVisited = true;
+                    visitedOrder.push(current);
+                    
+                    if (current === this.goalNode) break;
+                    
+                    const neighbors = this.getNeighbors(current);
+                    for (const neighbor of neighbors) {
+                        if (!neighbor.isVisited) {
+                            neighbor.distance = current.distance + 1;
+                            neighbor.heuristic = this.manhattanDistance(neighbor, this.goalNode);
+                            neighbor.previous = current;
+                            openSet.push(neighbor);
+                        }
+                    }
+                }
+                
+                return visitedOrder;
+            }
+            
+            async astar() {
+                const openSet = [this.startNode];
+                const visitedOrder = [];
+                this.startNode.distance = 0;
+                this.startNode.heuristic = this.manhattanDistance(this.startNode, this.goalNode);
+                
+                while (openSet.length > 0) {
+                    openSet.sort((a, b) => (a.distance + a.heuristic) - (b.distance + b.heuristic));
+                    const current = openSet.shift();
+                    
+                    if (current.isVisited) continue;
+                    
+                    current.isVisited = true;
+                    visitedOrder.push(current);
+                    
+                    if (current === this.goalNode) break;
+                    
+                    const neighbors = this.getNeighbors(current);
+                    for (const neighbor of neighbors) {
+                        if (!neighbor.isVisited) {
+                            const newDistance = current.distance + 1;
+                            if (newDistance < neighbor.distance) {
+                                neighbor.distance = newDistance;
+                                neighbor.heuristic = this.manhattanDistance(neighbor, this.goalNode);
+                                neighbor.previous = current;
+                                openSet.push(neighbor);
+                            }
+                        }
+                    }
+                }
+                
+                return visitedOrder;
+            }
+            
+            async dfs() {
+                const stack = [this.startNode];
+                const visitedOrder = [];
+                this.startNode.distance = 0;
+                this.startNode.isVisited = true;
+                
+                while (stack.length > 0) {
+                    const current = stack.pop();
+                    visitedOrder.push(current);
+                    
+                    if (current === this.goalNode) break;
+                    
+                    const neighbors = this.getNeighbors(current);
+                    for (const neighbor of neighbors) {
+                        if (!neighbor.isVisited) {
+                            neighbor.isVisited = true;
+                            neighbor.distance = current.distance + 1;
+                            neighbor.previous = current;
+                            stack.push(neighbor);
+                        }
+                    }
+                }
+                
+                return visitedOrder;
+            }
+            
+            async bidirectional() {
+                const queueStart = [this.startNode];
+                const queueGoal = [this.goalNode];
+                const visitedFromStart = new Set([this.startNode]);
+                const visitedFromGoal = new Set([this.goalNode]);
+                const parentStart = new Map();
+                const parentGoal = new Map();
+                const visitedOrder = [];
+                
+                this.startNode.distance = 0;
+                this.goalNode.distance = 0;
+                
+                let meetingNode = null;
+                
+                while (queueStart.length > 0 || queueGoal.length > 0) {
+                    if (queueStart.length > 0) {
+                        const current = queueStart.shift();
+                        visitedOrder.push(current);
+                        
+                        if (visitedFromGoal.has(current)) {
+                            meetingNode = current;
+                            break;
+                        }
+                        
+                        const neighbors = this.getNeighbors(current);
+                        for (const neighbor of neighbors) {
+                            if (!visitedFromStart.has(neighbor)) {
+                                visitedFromStart.add(neighbor);
+                                neighbor.distance = current.distance + 1;
+                                parentStart.set(neighbor, current);
+                                queueStart.push(neighbor);
+                                
+                                if (visitedFromGoal.has(neighbor)) {
+                                    meetingNode = neighbor;
+                                    break;
+                                }
+                            }
+                        }
+                        
+                        if (meetingNode) break;
+                    }
+                    
+                    if (queueGoal.length > 0) {
+                        const current = queueGoal.shift();
+                        visitedOrder.push(current);
+                        
+                        if (visitedFromStart.has(current)) {
+                            meetingNode = current;
+                            break;
+                        }
+                        
+                        const neighbors = this.getNeighbors(current);
+                        for (const neighbor of neighbors) {
+                            if (!visitedFromGoal.has(neighbor)) {
+                                visitedFromGoal.add(neighbor);
+                                parentGoal.set(neighbor, current);
+                                queueGoal.push(neighbor);
+                                
+                                if (visitedFromStart.has(neighbor)) {
+                                    meetingNode = neighbor;
+                                    break;
+                                }
+                            }
+                        }
+                        
+                        if (meetingNode) break;
+                    }
+                }
+                
+                if (meetingNode) {
+                    const pathStart = [];
+                    let current = meetingNode;
+                    while (current) {
+                        pathStart.unshift(current);
+                        current = parentStart.get(current);
+                    }
+                    
+                    const pathGoal = [];
+                    current = parentGoal.get(meetingNode);
+                    while (current) {
+                        pathGoal.push(current);
+                        current = parentGoal.get(current);
+                    }
+                    
+                    const fullPath = [...pathStart, ...pathGoal];
+                    fullPath.forEach((node, i) => {
+                        node.previous = i > 0 ? fullPath[i - 1] : null;
+                    });
+                }
+                
+                visitedOrder.forEach(node => {
+                    node.isVisited = true;
+                });
+                
+                return visitedOrder;
+            }
+            
+            async swarm() {
+                const openSet = [this.startNode];
+                const visitedOrder = [];
+                this.startNode.distance = 0;
+                this.startNode.heuristic = this.manhattanDistance(this.startNode, this.goalNode);
+                
+                while (openSet.length > 0) {
+                    openSet.sort((a, b) => {
+                        const fA = a.distance * 0.3 + a.heuristic * 0.7;
+                        const fB = b.distance * 0.3 + b.heuristic * 0.7;
+                        return fA - fB;
+                    });
+                    
+                    const current = openSet.shift();
+                    
+                    if (current.isVisited) continue;
+                    
+                    current.isVisited = true;
+                    visitedOrder.push(current);
+                    
+                    if (current === this.goalNode) break;
+                    
+                    const neighbors = this.getNeighbors(current);
+                    for (const neighbor of neighbors) {
+                        if (!neighbor.isVisited) {
+                            const newDistance = current.distance + 1;
+                            if (newDistance < neighbor.distance) {
+                                neighbor.distance = newDistance;
+                                neighbor.heuristic = this.manhattanDistance(neighbor, this.goalNode);
+                                neighbor.previous = current;
+                                openSet.push(neighbor);
+                            }
+                        }
+                    }
+                }
+                
+                return visitedOrder;
+            }
+            
+            async convergentSwarm() {
+                const openSetStart = [this.startNode];
+                const openSetGoal = [this.goalNode];
+                const visitedFromStart = new Set([this.startNode]);
+                const visitedFromGoal = new Set([this.goalNode]);
+                const parentStart = new Map();
+                const parentGoal = new Map();
+                const distanceStart = new Map([[this.startNode, 0]]);
+                const distanceGoal = new Map([[this.goalNode, 0]]);
+                const visitedOrder = [];
+                
+                this.startNode.distance = 0;
+                this.goalNode.distance = 0;
+                
+                let meetingNode = null;
+                
+                while (openSetStart.length > 0 || openSetGoal.length > 0) {
+                    if (openSetStart.length > 0) {
+                        openSetStart.sort((a, b) => {
+                            const distA = distanceStart.get(a) || Infinity;
+                            const distB = distanceStart.get(b) || Infinity;
+                            const hA = this.manhattanDistance(a, this.goalNode);
+                            const hB = this.manhattanDistance(b, this.goalNode);
+                            return (distA + hA) - (distB + hB);
+                        });
+                        
+                        const current = openSetStart.shift();
+                        
+                        if (visitedFromStart.has(current)) continue;
+                        visitedFromStart.add(current);
+                        visitedOrder.push(current);
+                        
+                        if (visitedFromGoal.has(current)) {
+                            meetingNode = current;
+                            break;
+                        }
+                        
+                        const neighbors = this.getNeighbors(current);
+                        for (const neighbor of neighbors) {
+                            const newDist = (distanceStart.get(current) || 0) + 1;
+                            if (!distanceStart.has(neighbor) || newDist < distanceStart.get(neighbor)) {
+                                distanceStart.set(neighbor, newDist);
+                                neighbor.distance = newDist;
+                                parentStart.set(neighbor, current);
+                                openSetStart.push(neighbor);
+                                
+                                if (visitedFromGoal.has(neighbor)) {
+                                    meetingNode = neighbor;
+                                    break;
+                                }
+                            }
+                        }
+                        
+                        if (meetingNode) break;
+                    }
+                    
+                    if (openSetGoal.length > 0) {
+                        openSetGoal.sort((a, b) => {
+                            const distA = distanceGoal.get(a) || Infinity;
+                            const distB = distanceGoal.get(b) || Infinity;
+                            const hA = this.manhattanDistance(a, this.startNode);
+                            const hB = this.manhattanDistance(b, this.startNode);
+                            return (distA + hA) - (distB + hB);
+                        });
+                        
+                        const current = openSetGoal.shift();
+                        
+                        if (visitedFromGoal.has(current)) continue;
+                        visitedFromGoal.add(current);
+                        visitedOrder.push(current);
+                        
+                        if (visitedFromStart.has(current)) {
+                            meetingNode = current;
+                            break;
+                        }
+                        
+                        const neighbors = this.getNeighbors(current);
+                        for (const neighbor of neighbors) {
+                            const newDist = (distanceGoal.get(current) || 0) + 1;
+                            if (!distanceGoal.has(neighbor) || newDist < distanceGoal.get(neighbor)) {
+                                distanceGoal.set(neighbor, newDist);
+                                parentGoal.set(neighbor, current);
+                                openSetGoal.push(neighbor);
+                                
+                                if (visitedFromStart.has(neighbor)) {
+                                    meetingNode = neighbor;
+                                    break;
+                                }
+                            }
+                        }
+                        
+                        if (meetingNode) break;
+                    }
+                }
+                
+                if (meetingNode) {
+                    const pathStart = [];
+                    let current = meetingNode;
+                    while (current) {
+                        pathStart.unshift(current);
+                        current = parentStart.get(current);
+                    }
+                    
+                    const pathGoal = [];
+                    current = parentGoal.get(meetingNode);
+                    while (current) {
+                        pathGoal.push(current);
+                        current = parentGoal.get(current);
+                    }
+                    
+                    const fullPath = [...pathStart, ...pathGoal];
+                    fullPath.forEach((node, i) => {
+                        node.previous = i > 0 ? fullPath[i - 1] : null;
+                    });
+                }
+                
+                visitedOrder.forEach(node => {
+                    node.isVisited = true;
+                });
+                
+                return visitedOrder;
+            }
+            
+            getPath() {
+                const path = [];
+                let current = this.goalNode;
+                
+                while (current !== null && current !== undefined) {
+                    path.unshift(current);
+                    current = current.previous;
+                }
+                
+                return path.length > 1 ? path : [];
+            }
+            
+            async animateAlgorithm(visitedOrder, path) {
+                for (let i = 0; i < visitedOrder.length; i++) {
+                    const node = visitedOrder[i];
+                    if (node !== this.startNode && node !== this.goalNode) {
+                        const cell = this.getCellElement(node);
+                        if (cell) {
+                            cell.classList.add('animating');
+                            setTimeout(() => cell.classList.remove('animating'), 350);
+                        }
+                        this.updateCell(node);
+                    }
+                    await new Promise(resolve => setTimeout(resolve, CONFIG.ANIMATION_DELAY));
+                }
+                
+                if (path.length > 0) {
+                    await new Promise(resolve => setTimeout(resolve, 200));
+                    
+                    for (let i = 0; i < path.length; i++) {
+                        const node = path[i];
+                        if (node !== this.startNode && node !== this.goalNode) {
+                            node.isPath = true;
+                            const cell = this.getCellElement(node);
+                            if (cell) {
+                                cell.classList.add('path-animating');
+                                setTimeout(() => cell.classList.remove('path-animating'), 400);
+                            }
+                            this.updateCell(node);
+                        }
+                        await new Promise(resolve => setTimeout(resolve, CONFIG.PATH_DELAY));
+                    }
+                }
+            }
+            
+            async visualize() {
+                if (this.isAnimating) return;
+                
+                this.resetPath();
+                this.isAnimating = true;
+                
+                let visitedOrder = [];
+                
+                switch (this.currentAlgorithm) {
+                    case 'bfs':
+                        visitedOrder = await this.bfs();
+                        break;
+                    case 'dfs':
+                        visitedOrder = await this.dfs();
+                        break;
+                    case 'dijkstra':
+                        visitedOrder = await this.dijkstra();
+                        break;
+                    case 'greedy':
+                        visitedOrder = await this.greedy();
+                        break;
+                    case 'astar':
+                        visitedOrder = await this.astar();
+                        break;
+                    case 'bidirectional':
+                        visitedOrder = await this.bidirectional();
+                        break;
+                    case 'swarm':
+                        visitedOrder = await this.swarm();
+                        break;
+                    case 'convergentSwarm':
+                        visitedOrder = await this.convergentSwarm();
+                        break;
+                }
+                
+                const path = this.getPath();
+                await this.animateAlgorithm(visitedOrder, path);
+                
+                this.isAnimating = false;
+            }
+            
+            resetPath() {
+                for (const row of this.grid) {
+                    for (const node of row) {
+                        if (!node.isStart && !node.isGoal && !node.isWall) {
+                            node.reset();
+                            this.updateCell(node);
+                        } else {
+                            node.reset();
+                            if (node.isStart) {
+                                node.isStart = true;
+                            }
+                            if (node.isGoal) {
+                                node.isGoal = true;
+                            }
+                        }
+                    }
+                }
+            }
+            
+            clearBoard() {
+                for (const row of this.grid) {
+                    for (const node of row) {
+                        if (!node.isStart && !node.isGoal) {
+                            node.isWall = false;
+                            node.reset();
+                            this.updateCell(node);
+                        }
+                    }
+                }
+            }
+            
+            bindEvents() {
+                const gridElement = document.querySelector('[data-role="grid"]');
+                
+                // Touch events for grid interactions
+                gridElement.addEventListener('touchstart', (e) => {
+                    this.handleTouchStart(e);
+                }, { passive: false });
+                
+                gridElement.addEventListener('touchmove', (e) => {
+                    this.handleTouchMove(e);
+                }, { passive: false });
+                
+                gridElement.addEventListener('touchend', () => {
+                    this.handleTouchEnd();
+                }, { passive: false });
+                
+                gridElement.addEventListener('touchcancel', () => {
+                    this.handleTouchEnd();
+                }, { passive: false });
+                
+                // Also handle mouse events for desktop testing
+                let isMouseDown = false;
+                
+                gridElement.addEventListener('mousedown', (e) => {
+                    const cell = e.target.closest('.cell');
+                    if (!cell) return;
+                    isMouseDown = true;
+                    const row = parseInt(cell.dataset.row);
+                    const col = parseInt(cell.dataset.col);
+                    
+                    // Create a fake touch event for consistency
+                    const fakeTouch = {
+                        touches: [{
+                            clientX: e.clientX,
+                            clientY: e.clientY
+                        }]
+                    };
+                    this.handleTouchStart(fakeTouch);
+                });
+                
+                gridElement.addEventListener('mousemove', (e) => {
+                    if (!isMouseDown) return;
+                    const fakeTouch = {
+                        touches: [{
+                            clientX: e.clientX,
+                            clientY: e.clientY
+                        }]
+                    };
+                    this.handleTouchMove(fakeTouch);
+                });
+                
+                document.addEventListener('mouseup', () => {
+                    if (isMouseDown) {
+                        isMouseDown = false;
+                        this.handleTouchEnd();
+                    }
+                });
+                
+                const drawer = document.querySelector('[data-role="drawer"]');
+                const drawerHandle = document.querySelector('[data-role="drawer-handle"]');
+                const menuToggle = document.querySelector('[data-role="menu-toggle"]');
+                
+                const toggleDrawer = () => {
+                    drawer.classList.toggle('open');
+                };
+                
+                drawerHandle.addEventListener('click', toggleDrawer);
+                menuToggle.addEventListener('click', toggleDrawer);
+                
+                const distanceToggle = document.querySelector('[data-role="distance-toggle"]');
+                distanceToggle.addEventListener('click', () => {
+                    distanceToggle.classList.toggle('active');
+                    this.showDistance = distanceToggle.classList.contains('active');
+                    
+                    for (const row of this.grid) {
+                        for (const node of row) {
+                            this.updateCell(node);
+                        }
+                    }
+                });
+                
+                const dropdown = document.querySelector('[data-role="algorithm-dropdown"]');
+                const dropdownTrigger = document.querySelector('[data-role="dropdown-trigger"]');
+                const selectedAlgorithmDisplay = document.querySelector('[data-role="selected-algorithm"]');
+                const algorithmDescriptionDisplay = document.querySelector('[data-role="algorithm-description"]');
+                
+                dropdownTrigger.addEventListener('click', () => {
+                    dropdown.classList.toggle('open');
+                });
+                
+                document.querySelectorAll('.dropdown-option').forEach(item => {
+                    item.addEventListener('click', () => {
+                        const algorithm = item.dataset.algorithm;
+                        this.currentAlgorithm = algorithm;
+                        
+                        document.querySelectorAll('.dropdown-option').forEach(i => i.classList.remove('selected'));
+                        item.classList.add('selected');
+                        
+                        selectedAlgorithmDisplay.textContent = ALGORITHMS[algorithm].name;
+                        algorithmDescriptionDisplay.textContent = ALGORITHMS[algorithm].description;
+                        
+                        dropdown.classList.remove('open');
+                    });
+                });
+                
+                const legendToggle = document.querySelector('[data-role="legend-toggle"]');
+                const legendSection = document.querySelector('[data-role="legend"]');
+                
+                legendToggle.addEventListener('click', () => {
+                    legendSection.classList.toggle('open');
+                });
+                
+                document.querySelector('[data-role="btn-visualize"]').addEventListener('click', () => {
+                    this.visualize();
+                    drawer.classList.remove('open');
+                });
+                
+                document.querySelector('[data-role="btn-refresh"]').addEventListener('click', () => {
+                    this.resetPath();
+                });
+                
+                document.querySelector('[data-role="btn-clear"]').addEventListener('click', () => {
+                    this.clearBoard();
+                });
+                
+                window.addEventListener('resize', () => {
+                    this.calculateCellSize();
+                });
+            }
+        }
+        
+        const visualizer = new PathfindingVisualizer();
+    </script>
+</body>
+</html>
